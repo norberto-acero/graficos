@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard Gerencial de Análisis</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    
+    <!-- PapaParse (CSV/TXT) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+    
+    <!-- SheetJS (XLS/XLSX) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    
+    <!-- FontAwesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+    <!-- Configuración de Tailwind con la paleta de colores solicitada -->
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        brand: {
+                            darkblue: '#00205B',
+                            blue: '#00387D',
+                            lightblue: '#93aac9',
+                            beige: '#f7efd9',
+                            gold: '#89764B',
+                            primary: '#ba550f',
+                            primaryHover: '#e27614',
+                            primaryLight: '#eead72',
+                            primaryLighter: '#f6d6b8'
+                        }
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+        body { font-family: 'Inter', sans-serif; background-color: #f7efd9; }
+        
+        /* Custom Scrollbar para un look más elegante */
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: #f7efd9; }
+        ::-webkit-scrollbar-thumb { background: #93aac9; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #00387D; }
+
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(137, 118, 75, 0.2);
+        }
+    </style>
+</head>
+<body class="text-brand-darkblue min-h-screen flex flex-col">
+
+    <!-- Header -->
+    <header class="bg-brand-darkblue text-brand-beige shadow-md py-4 px-6 flex justify-between items-center sticky top-0 z-50">
+        <div class="flex items-center gap-3">
+            <i class="fa-solid fa-chart-line text-brand-primary text-2xl"></i>
+            <h1 class="text-xl font-bold tracking-wide">DataVision <span class="font-light text-brand-lightblue">Gerencial</span></h1>
+        </div>
+        <div class="flex items-center gap-4 text-sm">
+            <span class="text-brand-lightblue"><i class="fa-solid fa-clock mr-1"></i> <span id="currentTime"></span></span>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-1 flex flex-col md:flex-row p-4 md:p-6 gap-6 max-w-[1600px] mx-auto w-full">
+        
+        <!-- Sidebar Controls -->
+        <aside class="w-full md:w-80 flex flex-col gap-6">
+            
+            <!-- Upload Section -->
+            <div class="glass-panel rounded-xl p-5 shadow-lg">
+                <h2 class="text-lg font-bold text-brand-blue mb-4 border-b border-brand-gold/30 pb-2">
+                    <i class="fa-solid fa-cloud-arrow-up mr-2 text-brand-primary"></i> Origen de Datos
+                </h2>
+                
+                <div class="relative group cursor-pointer">
+                    <input type="file" id="fileInput" accept=".csv, .txt, .xls, .xlsx" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10" onchange="handleFile(event)">
+                    <div class="border-2 border-dashed border-brand-lightblue group-hover:border-brand-primary bg-brand-beige/50 rounded-lg p-6 text-center transition-colors duration-300">
+                        <i class="fa-solid fa-file-excel text-3xl text-brand-lightblue group-hover:text-brand-primary mb-2 transition-colors"></i>
+                        <p class="text-sm font-medium text-brand-blue">Haz clic o arrastra un archivo</p>
+                        <p class="text-xs text-brand-gold mt-1">CSV, TXT, XLS, XLSX</p>
+                    </div>
+                </div>
+                <div id="fileInfo" class="mt-3 text-xs font-semibold text-brand-primary hidden">
+                    <i class="fa-solid fa-check-circle mr-1"></i> <span id="fileName">Archivo cargado</span>
+                </div>
+            </div>
+
+            <!-- Configurations Section (Hidden until data is loaded) -->
+            <div id="configSection" class="glass-panel rounded-xl p-5 shadow-lg hidden flex-col gap-4">
+                <h2 class="text-lg font-bold text-brand-blue mb-2 border-b border-brand-gold/30 pb-2">
+                    <i class="fa-solid fa-sliders mr-2 text-brand-primary"></i> Configuración
+                </h2>
+
+                <div>
+                    <label class="block text-xs font-bold text-brand-darkblue uppercase tracking-wide mb-1">Tipo de Gráfico</label>
+                    <select id="chartType" class="w-full p-2.5 bg-white border border-brand-lightblue/50 rounded-md text-sm focus:ring-2 focus:ring-brand-primary focus:border-brand-primary outline-none transition-all">
+                        <option value="bar">Gráfico de Barras</option>
+                        <option value="line">Línea de Tiempo / Tendencia</option>
+                        <option value="pie">Gráfico Circular (Pie)</option>
+                        <option value="doughnut">Anillo (Doughnut)</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-brand-darkblue uppercase tracking-wide mb-1">Eje X (Categoría/Tiempo)</label>
+                    <select id="xAxis" class="w-full p-2.5 bg-white border border-brand-lightblue/50 rounded-md text-sm focus:ring-2 focus:ring-brand-primary focus:border-brand-primary outline-none transition-all">
+                        <!-- Opciones dinámicas -->
+                    </select>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-brand-darkblue uppercase tracking-wide mb-1">Eje Y (Valores numéricos)</label>
+                    <select id="yAxis" class="w-full p-2.5 bg-white border border-brand-lightblue/50 rounded-md text-sm focus:ring-2 focus:ring-brand-primary focus:border-brand-primary outline-none transition-all">
+                        <!-- Opciones dinámicas -->
+                    </select>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-bold text-brand-darkblue uppercase tracking-wide mb-1">Ordenar</label>
+                        <select id="sortData" class="w-full p-2 bg-white border border-brand-lightblue/50 rounded-md text-sm outline-none">
+                            <option value="desc">Mayor a Menor</option>
+                            <option value="asc">Menor a Mayor</option>
+                            <option value="none">Original / Cronológico</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-brand-darkblue uppercase tracking-wide mb-1">Límite</label>
+                        <select id="limitData" class="w-full p-2 bg-white border border-brand-lightblue/50 rounded-md text-sm outline-none">
+                            <option value="10">Top 10</option>
+                            <option value="20">Top 20</option>
+                            <option value="50">Top 50</option>
+                            <option value="all">Todos</option>
+                        </select>
+                    </div>
+                </div>
+                
+                <button onclick="updateDashboard()" class="mt-2 w-full bg-brand-primary hover:bg-brand-primaryHover text-white font-semibold py-2.5 rounded-md shadow-md transition-colors flex justify-center items-center gap-2">
+                    <i class="fa-solid fa-rotate"></i> Actualizar Visualización
+                </button>
+            </div>
+
+        </aside>
+
+        <!-- Dashboard Display Area -->
+        <section class="flex-1 flex flex-col gap-6">
+            
+            <!-- Empty State -->
+            <div id="emptyState" class="flex-1 glass-panel rounded-xl shadow-lg flex flex-col items-center justify-center p-10 text-center border-2 border-dashed border-brand-lightblue/50">
+                <div class="w-24 h-24 bg-brand-beige rounded-full flex items-center justify-center mb-4">
+                    <i class="fa-solid fa-chart-pie text-4xl text-brand-lightblue"></i>
+                </div>
+                <h3 class="text-2xl font-bold text-brand-darkblue mb-2">Panel de Control Vacío</h3>
+                <p class="text-brand-blue max-w-md">Sube un archivo de datos (CSV, Excel o TXT) en el panel izquierdo para comenzar a generar visualizaciones dinámicas.</p>
+            </div>
+
+            <!-- Dashboard Content (Hidden initially) -->
+            <div id="dashboardContent" class="hidden flex-col gap-6 h-full">
+                
+                <!-- KPI Cards -->
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div class="glass-panel rounded-xl p-5 shadow-sm border-l-4 border-brand-primary flex items-center justify-between">
+                        <div>
+                            <p class="text-xs font-bold text-brand-gold uppercase">Suma Total</p>
+                            <h4 id="kpiTotal" class="text-2xl font-bold text-brand-darkblue mt-1">0</h4>
+                        </div>
+                        <div class="bg-brand-primaryLighter p-3 rounded-full text-brand-primary">
+                            <i class="fa-solid fa-sigma text-xl"></i>
+                        </div>
+                    </div>
+                    
+                    <div class="glass-panel rounded-xl p-5 shadow-sm border-l-4 border-brand-blue flex items-center justify-between">
+                        <div>
+                            <p class="text-xs font-bold text-brand-gold uppercase">Promedio</p>
+                            <h4 id="kpiAvg" class="text-2xl font-bold text-brand-darkblue mt-1">0</h4>
+                        </div>
+                        <div class="bg-brand-lightblue/30 p-3 rounded-full text-brand-blue">
+                            <i class="fa-solid fa-divide text-xl"></i>
+                        </div>
+                    </div>
+
+                    <div class="glass-panel rounded-xl p-5 shadow-sm border-l-4 border-brand-gold flex items-center justify-between">
+                        <div>
+                            <p class="text-xs font-bold text-brand-gold uppercase">Valor Máximo</p>
+                            <h4 id="kpiMax" class="text-2xl font-bold text-brand-darkblue mt-1">0</h4>
+                        </div>
+                        <div class="bg-brand-beige p-3 rounded-full text-brand-gold">
+                            <i class="fa-solid fa-arrow-trend-up text-xl"></i>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Main Chart -->
+                <div class="glass-panel rounded-xl shadow-lg p-6 flex-1 flex flex-col relative min-h-[500px]">
+                    <div class="flex justify-between items-center mb-4">
+                        <h3 id="chartTitle" class="text-xl font-bold text-brand-darkblue">Análisis de Datos</h3>
+                        <button onclick="downloadChart()" class="text-brand-lightblue hover:text-brand-primary transition-colors text-sm font-medium" title="Exportar como Imagen">
+                            <i class="fa-solid fa-download mr-1"></i> Exportar
+                        </button>
+                    </div>
+                    <div class="relative flex-1 w-full h-full">
+                        <canvas id="mainChart"></canvas>
+                    </div>
+                </div>
+
+            </div>
+        </section>
+
+    </main>
+
+    <script>
+        // Reloj en tiempo real
+        function updateClock() {
+            const now = new Date();
+            document.getElementById('currentTime').innerText = now.toLocaleString('es-ES', { 
+                day: '2-digit', month: 'short', year: 'numeric', 
+                hour: '2-digit', minute:'2-digit'
+            });
+        }
+        setInterval(updateClock, 60000);
+        updateClock();
+
+        // Variables Globales
+        let rawData = [];
+        let chartInstance = null;
+        const colorPalette = [
+            '#ba550f', '#00387D', '#e27614', '#93aac9', 
+            '#eead72', '#89764B', '#f6d6b8', '#00205B'
+        ];
+
+        // Manejador de Archivos
+        function handleFile(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            document.getElementById('fileName').innerText = file.name;
+            document.getElementById('fileInfo').classList.remove('hidden');
+
+            const fileExt = file.name.split('.').pop().toLowerCase();
+
+            if (fileExt === 'csv' || fileExt === 'txt') {
+                Papa.parse(file, {
+                    header: true,
+                    dynamicTyping: true,
+                    skipEmptyLines: true,
+                    complete: function(results) {
+                        processRawData(results.data);
+                    }
+                });
+            } else if (fileExt === 'xls' || fileExt === 'xlsx') {
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    const data = new Uint8Array(e.target.result);
+                    const workbook = XLSX.read(data, {type: 'array'});
+                    const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+                    const jsonData = XLSX.utils.sheet_to_json(firstSheet);
+                    processRawData(jsonData);
+                };
+                reader.readAsArrayBuffer(file);
+            } else {
+                alert("Formato no soportado. Por favor sube CSV, TXT, XLS o XLSX.");
+            }
+        }
+
+        // Procesar datos y llenar selectores
+        function processRawData(data) {
+            if (!data || data.length === 0) {
+                alert("El archivo está vacío o no se pudo leer correctamente.");
+                return;
+            }
+
+            rawData = data;
+            const headers = Object.keys(data[0]);
+
+            const xAxisSelect = document.getElementById('xAxis');
+            const yAxisSelect = document.getElementById('yAxis');
+            
+            xAxisSelect.innerHTML = '';
+            yAxisSelect.innerHTML = '';
+
+            let hasNumeric = false;
+
+            headers.forEach(header => {
+                // Verificar si la columna es mayormente numérica
+                let isNumeric = false;
+                for(let i=0; i<Math.min(10, data.length); i++) {
+                    if(typeof data[i][header] === 'number') {
+                        isNumeric = true;
+                        hasNumeric = true;
+                        break;
+                    }
+                }
+
+                // Llenar Eje X (Categorías/Fechas)
+                xAxisSelect.add(new Option(header, header));
+
+                // Llenar Eje Y (Solo numéricos)
+                if (isNumeric) {
+                    yAxisSelect.add(new Option(header, header));
+                }
+            });
+
+            if (!hasNumeric) {
+                alert("No se encontraron columnas numéricas para el Eje Y. Los gráficos requieren valores numéricos.");
+                // Aún así llenamos Y con todo por si hubo un error de tipo
+                headers.forEach(h => yAxisSelect.add(new Option(h, h)));
+            }
+
+            // Cambiar UI
+            document.getElementById('emptyState').classList.add('hidden');
+            document.getElementById('dashboardContent').classList.remove('hidden');
+            document.getElementById('dashboardContent').classList.add('flex');
+            document.getElementById('configSection').classList.remove('hidden');
+            document.getElementById('configSection').classList.add('flex');
+
+            // Render inicial
+            updateDashboard();
+        }
+
+        // Agrupar, filtrar y ordenar datos
+        function prepareChartData(xKey, yKey, sortType, limit) {
+            const aggregated = {};
+
+            // Agregación (Suma)
+            rawData.forEach(row => {
+                let xVal = row[xKey];
+                if (xVal === null || xVal === undefined) xVal = 'N/A';
+                
+                // Formateo simple de fechas si aplica (se detecta si es string de fecha)
+                if (typeof xVal === 'string' && xVal.includes('T') && xVal.includes('Z')) {
+                    xVal = xVal.split('T')[0];
+                }
+
+                let yVal = parseFloat(row[yKey]);
+                if (isNaN(yVal)) yVal = 0;
+
+                if (!aggregated[xVal]) {
+                    aggregated[xVal] = 0;
+                }
+                aggregated[xVal] += yVal;
+            });
+
+            // Convertir a array para ordenar/limitar
+            let dataArray = Object.keys(aggregated).map(key => ({
+                label: key,
+                value: aggregated[key]
+            }));
+
+            // Ordenamiento
+            if (sortType === 'desc') {
+                dataArray.sort((a, b) => b.value - a.value);
+            } else if (sortType === 'asc') {
+                dataArray.sort((a, b) => a.value - b.value);
+            }
+
+            // Límite
+            if (limit !== 'all') {
+                dataArray = dataArray.slice(0, parseInt(limit));
+            }
+
+            return {
+                labels: dataArray.map(item => item.label),
+                values: dataArray.map(item => item.value)
+            };
+        }
+
+        // Actualizar KPIs
+        function updateKPIs(values) {
+            if(values.length === 0) return;
+            
+            const total = values.reduce((a, b) => a + b, 0);
+            const avg = total / values.length;
+            const max = Math.max(...values);
+
+            // Formateador de números (estilo gerencial)
+            const formatter = new Intl.NumberFormat('es-CO', { maximumFractionDigits: 2 });
+
+            document.getElementById('kpiTotal').innerText = formatter.format(total);
+            document.getElementById('kpiAvg').innerText = formatter.format(avg);
+            document.getElementById('kpiMax').innerText = formatter.format(max);
+        }
+
+        // Renderizar el Dashboard principal
+        function updateDashboard() {
+            const chartType = document.getElementById('chartType').value;
+            const xAxis = document.getElementById('xAxis').value;
+            const yAxis = document.getElementById('yAxis').value;
+            const sortData = document.getElementById('sortData').value;
+            const limitData = document.getElementById('limitData').value;
+
+            document.getElementById('chartTitle').innerText = `${yAxis} por ${xAxis}`;
+
+            const chartData = prepareChartData(xAxis, yAxis, sortData, limitData);
+            
+            updateKPIs(chartData.values);
+            drawChart(chartType, chartData, yAxis);
+        }
+
+        // Dibujar con Chart.js
+        function drawChart(type, data, yLabel) {
+            const ctx = document.getElementById('mainChart').getContext('2d');
+
+            if (chartInstance) {
+                chartInstance.destroy();
+            }
+
+            // Configuración visual según el tipo
+            let bgColors, borderColors, borderWidth;
+            
+            if (type === 'line') {
+                bgColors = 'rgba(186, 85, 15, 0.1)'; // brand-primary trans
+                borderColors = '#ba550f';
+                borderWidth = 3;
+            } else if (type === 'pie' || type === 'doughnut') {
+                bgColors = colorPalette;
+                borderColors = '#ffffff';
+                borderWidth = 2;
+            } else { // bar
+                bgColors = '#00387D'; // brand-blue
+                borderColors = 'transparent';
+                borderWidth = 0;
+            }
+
+            // Opciones gerenciales
+            const options = {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: {
+                        display: (type === 'pie' || type === 'doughnut'),
+                        position: 'right',
+                        labels: {
+                            font: { family: 'Inter', size: 12 },
+                            color: '#00205B'
+                        }
+                    },
+                    tooltip: {
+                        backgroundColor: '#00205B',
+                        titleFont: { family: 'Inter', size: 13 },
+                        bodyFont: { family: 'Inter', size: 14, weight: 'bold' },
+                        padding: 12,
+                        cornerRadius: 8,
+                        callbacks: {
+                            label: function(context) {
+                                let label = context.dataset.label || '';
+                                if (label) label += ': ';
+                                if (context.parsed.y !== null) {
+                                    label += new Intl.NumberFormat('es-CO').format(context.parsed.y || context.parsed);
+                                }
+                                return label;
+                            }
+                        }
+                    }
+                },
+                scales: (type === 'pie' || type === 'doughnut') ? {} : {
+                    x: {
+                        grid: { display: false },
+                        ticks: { font: { family: 'Inter' }, color: '#89764B' }
+                    },
+                    y: {
+                        grid: { color: 'rgba(147, 170, 201, 0.2)' }, // brand-lightblue trans
+                        ticks: { font: { family: 'Inter' }, color: '#89764B' },
+                        beginAtZero: true
+                    }
+                },
+                interaction: {
+                    intersect: false,
+                    mode: 'index',
+                },
+            };
+
+            // Curvatura para líneas
+            const datasetConfig = {
+                label: yLabel,
+                data: data.values,
+                backgroundColor: bgColors,
+                borderColor: borderColors,
+                borderWidth: borderWidth,
+                borderRadius: type === 'bar' ? 4 : 0,
+                tension: type === 'line' ? 0.4 : 0, // Líneas suaves
+                fill: type === 'line'
+            };
+
+            chartInstance = new Chart(ctx, {
+                type: type,
+                data: {
+                    labels: data.labels,
+                    datasets: [datasetConfig]
+                },
+                options: options
+            });
+        }
+
+        // Descargar el gráfico como imagen
+        function downloadChart() {
+            if(!chartInstance) return;
+            const link = document.createElement('a');
+            link.download = 'grafico_gerencial.png';
+            link.href = document.getElementById('mainChart').toDataURL('image/png');
+            link.click();
+        }
+    </script>
+</body>
+</html>
